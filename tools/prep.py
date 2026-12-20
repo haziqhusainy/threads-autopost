@@ -8,6 +8,7 @@
   python3 tools/prep.py approve [IDS]   approve all waiting posts, or only these
 """
 import datetime as dt
+import glob
 import json
 import os
 import shutil
@@ -63,7 +64,9 @@ def photos(folder):
 def clean_video(src, dest):
     """Copies a video without its hidden data (GPS location, camera, dates). Needs ffmpeg.
     Returns dest, or None if it could not be done safely."""
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = shutil.which("ffmpeg") or next(iter(sorted(glob.glob(os.path.join(  # installed by winget
+        os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages", "Gyan.FFmpeg*", "*", "bin",
+        "ffmpeg.exe")))), None)
     if not ffmpeg:
         return None
     r = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a?",
