@@ -51,7 +51,8 @@ In GitHub open **Actions > Post to Threads > Run workflow** and go in order:
 Two days later, run **Renew Threads key** once and check that it turns green. A new key can't be renewed on its first day.
 
 ## Every week
-1. Make one folder per listing in `inbox/`, with the photos and a filled-in `details.txt`.
+1. Send each listing to your Telegram bot: the photos and videos (as one album is fine), with the details as the caption or as a message straight after. The bot replies "Saved". Videos must be under 20 MB.
+   Or make one folder per listing in `inbox/`, with the photos and a filled-in `details.txt`.
 2. Tell Claude: **"prepare next week's posts"**.
 3. Read every caption, then say **"approve all"**. Nothing goes out until you do.
 

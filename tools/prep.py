@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Weekly helper. Claude runs this for you on your computer.
 
-  python3 tools/prep.py photos FOLDER   copy photos from inbox/FOLDER, resized, with hidden location removed
+  python3 tools/prep.py photos FOLDER   copy photos and videos from inbox/FOLDER, with hidden location removed
+                                        (videos need ffmpeg)
   python3 tools/prep.py slots           list next week's posting times
   python3 tools/prep.py check           check every waiting post
   python3 tools/prep.py approve [IDS]   approve all waiting posts, or only these
@@ -9,11 +10,16 @@
 import datetime as dt
 import json
 import os
+import shutil
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "poster"))
 import post as poster  # noqa: E402
+
+IMAGE_EXT = (".jpg", ".jpeg", ".png", ".heic", ".webp")
+VIDEO_EXT = (".mp4", ".mov", ".m4v")
 
 
 def photos(folder):
@@ -28,12 +34,19 @@ def photos(folder):
         pass
     src = os.path.join(ROOT, "inbox", folder)
     out = os.path.join(ROOT, "queue", "photos", folder)
-    names = sorted(f for f in os.listdir(src) if f.lower().endswith((".jpg", ".jpeg", ".png", ".heic", ".webp")))
+    names = sorted(f for f in os.listdir(src) if f.lower().endswith(IMAGE_EXT + VIDEO_EXT))
     if not names:
-        sys.exit(f"No photos in inbox/{folder}")
+        sys.exit(f"No photos or videos in inbox/{folder}")
     os.makedirs(out, exist_ok=True)
-    paths = []
+    paths, skipped = [], []
     for i, name in enumerate(names[:20], 1):
+        if name.lower().endswith(VIDEO_EXT):
+            dest = clean_video(os.path.join(src, name), os.path.join(out, f"{i:02d}.mp4"))
+            if dest:
+                paths.append(f"queue/photos/{folder}/{i:02d}.mp4")
+            else:
+                skipped.append(name)
+            continue
         with Image.open(os.path.join(src, name)) as im:
             im = ImageOps.exif_transpose(im).convert("RGB")
             im.thumbnail((1440, 1440))
@@ -42,6 +55,26 @@ def photos(folder):
             clean.save(os.path.join(out, f"{i:02d}.jpg"), quality=88)
         paths.append(f"queue/photos/{folder}/{i:02d}.jpg")
     print(json.dumps(paths, indent=2))
+    if skipped:
+        print(f"NOT USED: {', '.join(skipped)}. Videos need ffmpeg (to remove the hidden location), "
+              "or one was too big or could not be read.", file=sys.stderr)
+
+
+def clean_video(src, dest):
+    """Copies a video without its hidden data (GPS location, camera, dates). Needs ffmpeg.
+    Returns dest, or None if it could not be done safely."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return None
+    r = subprocess.run([ffmpeg, "-v", "error", "-y", "-i", src, "-map", "0:v:0", "-map", "0:a?",
+                        "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1",
+                        "-c", "copy", "-movflags", "+faststart", dest], capture_output=True)
+    if r.returncode != 0 or not os.path.exists(dest):
+        return None
+    if os.path.getsize(dest) > poster.VIDEO_MAX:
+        os.remove(dest)
+        return None
+    return dest
 
 
 def slots():
